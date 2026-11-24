@@ -10,6 +10,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=755 entrypoint.sh cleanup.sh /
+RUN sed -i 's/\r$//' /entrypoint.sh /cleanup.sh
 
 USER runner
 ENTRYPOINT ["/entrypoint.sh"]
