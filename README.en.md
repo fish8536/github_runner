@@ -42,7 +42,7 @@ Start and stop GitHub Actions self-hosted runners in Docker on your own machine,
    ./runner.sh up                    # build the image, register runners, set the CI_RUNS_ON repo variable
    ./runner.sh status                # container state and runner state on GitHub
    ./runner.sh logs your-user/your-repo
-   ./runner.sh down                  # stop, remove the runners from GitHub, delete CI_RUNS_ON (by default)
+   ./runner.sh down                  # delete CI_RUNS_ON (by default), wait for busy jobs, stop and remove runners (-f cancels immediately)
    ```
 
    `up`, `down` and `status` take one or more `owner/repo` arguments and default to `REPOS` from `.env`; `logs` needs exactly one repo.
@@ -101,7 +101,7 @@ Caches live in the named volume `ghr-<owner>-<repo>_runner-cache`, mounted at `/
   Actions or tools that ship only x64 binaries will fail.
 - **Runners are not ephemeral**: a runner takes job after job (that is what keeps the caches), so jobs do not start from a clean environment.
 - **No automatic restart**: the registration token expires after 1 hour, so after a container stops, run `./runner.sh up` to get a new one.
-- `down` cancels running jobs immediately (shown as cancelled on GitHub), and containers exit within seconds.
+- `down` drains gracefully by default: it deletes `CI_RUNS_ON` first, waits until all runners with `LABEL` are idle, then stops and removes them. Pass `-f` / `--force` to cancel running jobs immediately (shown as cancelled on GitHub), and containers exit within seconds.
 
 ## Security
 

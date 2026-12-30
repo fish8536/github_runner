@@ -42,7 +42,7 @@
    ./runner.sh up                    # build image、註冊 runner、設定 repo variable CI_RUNS_ON
    ./runner.sh status                # 容器狀態與 GitHub 上的 runner 狀態
    ./runner.sh logs your-user/your-repo
-   ./runner.sh down                  # 停止、從 GitHub 移除 runner、（預設）刪除 CI_RUNS_ON
+   ./runner.sh down                  # （預設）刪除 CI_RUNS_ON、等執行中的 job 跑完後停止並移除 runner（-f 立即強制取消）
    ```
 
    `up`、`down`、`status` 可以帶一或多個 `owner/repo`，省略時用 `.env` 的 `REPOS`；`logs` 需要指定一個 repo。
@@ -100,7 +100,7 @@ Cache 放在 named volume `ghr-<owner>-<repo>_runner-cache`（掛在 `/cache`）
 - **架構跟著主機**：Apple Silicon 上是 linux/arm64，而 GitHub-hosted 是 x64，只提供 x64 binary 的 action 或工具會失敗。
 - **Runner 不是 ephemeral**：同一個 runner 會連續接多個 job（cache 才能保留），job 之間不是乾淨環境。
 - **不會自動重啟**：registration token 1 小時後過期，容器停止後要用 `./runner.sh up` 重新取得 token。
-- `down` 會立刻取消執行中的 job（GitHub 上顯示 cancelled），容器在幾秒內結束。
+- `down` 預設會先刪除 `CI_RUNS_ON`，等所有帶 `LABEL` 的 runner 閒置後才停止並移除；加上 `-f` / `--force` 會立刻取消執行中的 job（GitHub 上顯示 cancelled），容器在幾秒內結束。
 
 ## 安全性
 

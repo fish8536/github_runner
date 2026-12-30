@@ -19,7 +19,7 @@ services:
     # No restart policy: the registration token expires after 1h, so a restarted container
     # could not re-register. `./runner.sh up` fetches a fresh one.
     restart: "no"
-    stop_grace_period: 30s
+    stop_grace_period: 60s
 
 volumes:
   runner-cache:

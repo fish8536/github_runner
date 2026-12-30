@@ -2,7 +2,7 @@
 # Start/stop self-hosted runners on this laptop. Uses the host's `gh` login for all API calls.
 #
 #   ./runner.sh up     [owner/repo ...]   build, register, start; point CI at this laptop
-#   ./runner.sh down   [owner/repo ...]   stop, deregister; CI falls back to GitHub-hosted
+#   ./runner.sh down   [-f|--force] [owner/repo ...]   drain, stop, deregister; CI falls back to GitHub-hosted
 #   ./runner.sh status [owner/repo ...]
 #   ./runner.sh logs   owner/repo
 #
@@ -41,11 +41,30 @@ up() {
 }
 
 down() {
-  for repo in $(repos "$@"); do
-    echo "==> $repo"
-    # Unset first so jobs queued from now on go to GitHub-hosted instead of waiting.
-    if [[ $FALLBACK_TO_HOSTED == true ]]; then
+  local force=false
+  if [[ ${1:-} == -f || ${1:-} == --force ]]; then force=true; shift; fi
+
+  local targets=() r
+  while IFS= read -r r; do targets+=("$r"); done < <(repos "$@")
+
+  # Unset across all repos first so new jobs go to GitHub-hosted while draining.
+  if [[ $FALLBACK_TO_HOSTED == true ]]; then
+    for repo in "${targets[@]}"; do
       gh variable delete "$RUNS_ON_VAR" -R "$repo" 2>/dev/null || true
+    done
+  fi
+
+  for repo in "${targets[@]}"; do
+    echo "==> $repo"
+    if [[ $force == false ]]; then
+      while :; do
+        local busy
+        busy=$(gh api "repos/$repo/actions/runners" --paginate \
+          --jq ".runners[] | select(any(.labels[]; .name==\"$LABEL\") and .busy) | .name")
+        [[ -z $busy ]] && break
+        echo "  waiting for busy runner(s): $(tr '\n' ' ' <<<"$busy")"
+        sleep 5
+      done
     fi
     compose "$repo" down
     # Containers are gone, so every runner with LABEL is stale. GitHub can keep showing
