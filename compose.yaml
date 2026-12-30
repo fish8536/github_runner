@@ -1,7 +1,10 @@
 services:
   runner:
-    build: .
-    image: local/gh-runner:2.338.2
+    build:
+      context: .
+      args:
+        RUNNER_VERSION: ${RUNNER_VERSION:-2.339.1}
+    image: local/gh-runner:${RUNNER_VERSION:-2.339.1}
     # Each replica runs its own dockerd (Docker-in-Docker): jobs never see the host's
     # containers, and `services:` ports publish into this container's own network
     # namespace, so steps reach them via localhost and replicas never collide on ports.
