@@ -100,7 +100,7 @@ Cache 放在 named volume `ghr-<owner>-<repo>_runner-cache`（掛在 `/cache`）
 - **架構跟著主機**：Apple Silicon 上是 linux/arm64，而 GitHub-hosted 是 x64，只提供 x64 binary 的 action 或工具會失敗。
 - **Runner 不是 ephemeral**：同一個 runner 會連續接多個 job（cache 才能保留），job 之間不是乾淨環境。
 - **不會自動重啟**：registration token 1 小時後過期，容器停止後要用 `./runner.sh up` 重新取得 token。
-- `down` 預設會先刪除 `CI_RUNS_ON`，等所有帶 `LABEL` 的 runner 閒置後才停止並移除；加上 `-f` / `--force` 會立刻取消執行中的 job（GitHub 上顯示 cancelled），容器在幾秒內結束。
+- `down` 預設會先刪除 `CI_RUNS_ON`，並把所有 runner 的 `<LABEL>` 換成 `draining-<LABEL>`（即使 workflow 寫死 `[self-hosted, <LABEL>]` 也不再接新 job），等執行中的 job 跑完後才停止並移除；加上 `-f` / `--force` 會立刻取消執行中的 job（GitHub 上顯示 cancelled），容器在幾秒內結束。
 
 ## 安全性
 

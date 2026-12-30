@@ -44,15 +44,27 @@ down() {
   local force=false
   if [[ ${1:-} == -f || ${1:-} == --force ]]; then force=true; shift; fi
 
+  local drain_label="draining-$LABEL"
+  local label_filter="any(.labels[]; .name==\"$LABEL\" or .name==\"$drain_label\")"
   local targets=() r
   while IFS= read -r r; do targets+=("$r"); done < <(repos "$@")
 
-  # Unset across all repos first so new jobs go to GitHub-hosted while draining.
-  if [[ $FALLBACK_TO_HOSTED == true ]]; then
-    for repo in "${targets[@]}"; do
+  # Cut off new jobs across all repos first: unset RUNS_ON_VAR (for fallback workflows)
+  # and swap each runner's custom label to draining-$LABEL (for hardcoded-label workflows)
+  # so neither idle nor busy runners pick up another job while draining.
+  for repo in "${targets[@]}"; do
+    if [[ $FALLBACK_TO_HOSTED == true ]]; then
       gh variable delete "$RUNS_ON_VAR" -R "$repo" 2>/dev/null || true
-    done
-  fi
+    fi
+    if [[ $force == false ]]; then
+      gh api "repos/$repo/actions/runners" --paginate \
+        --jq ".runners[] | select(any(.labels[]; .name==\"$LABEL\")) | .id" |
+        while read -r id; do
+          gh api -X PUT "repos/$repo/actions/runners/$id/labels" \
+            -f "labels[]=$drain_label" >/dev/null
+        done
+    fi
+  done
 
   for repo in "${targets[@]}"; do
     echo "==> $repo"
@@ -60,17 +72,17 @@ down() {
       while :; do
         local busy
         busy=$(gh api "repos/$repo/actions/runners" --paginate \
-          --jq ".runners[] | select(any(.labels[]; .name==\"$LABEL\") and .busy) | .name")
+          --jq ".runners[] | select(($label_filter) and .busy) | .name")
         [[ -z $busy ]] && break
         echo "  waiting for busy runner(s): $(tr '\n' ' ' <<<"$busy")"
         sleep 5
       done
     fi
     compose "$repo" down
-    # Containers are gone, so every runner with LABEL is stale. GitHub can keep showing
-    # them online for a while, hence no status filter.
+    # Containers are gone, so every runner with LABEL or draining-LABEL is stale.
+    # GitHub can keep showing them online for a while, hence no status filter.
     gh api "repos/$repo/actions/runners" --paginate \
-      --jq ".runners[] | select(any(.labels[]; .name==\"$LABEL\")) | .id" |
+      --jq ".runners[] | select($label_filter) | .id" |
       while read -r id; do
         gh api -X DELETE "repos/$repo/actions/runners/$id" && echo "deregistered runner $id"
       done
@@ -82,7 +94,7 @@ status() {
     echo "==> $repo  ($RUNS_ON_VAR=$(gh variable get "$RUNS_ON_VAR" -R "$repo" 2>/dev/null || echo unset))"
     compose "$repo" ps --format '  {{.Name}}  {{.Status}}'
     gh api "repos/$repo/actions/runners" --paginate \
-      --jq '.runners[] | "  \(.name)  \(.status)  busy=\(.busy)"'
+      --jq '.runners[] | "  \(.name)  \(.status)  busy=\(.busy)  [\([.labels[] | select(.type=="custom") | .name] | join(","))]"'
   done
 }
 
