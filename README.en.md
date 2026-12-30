@@ -72,15 +72,15 @@ Each runner container is privileged. It starts its own `dockerd` first, then the
 ### Caches
 
 Caches live in the named volume `ghr-<owner>-<repo>_runner-cache`, mounted at `/cache`. On startup each runner takes a slot
-(`slot1`, `slot2`, …) with flock. A slot is used by only one runner at a time, so there are no concurrent writes:
+(`slot1`, `slot2`, …) with flock. Directories that cannot be shared safely stay per-slot, while content-addressed/lock-safe caches are shared:
 
 | Path | Purpose |
 |---|---|
 | `/cache/slotN/docker` | `dockerd` data-root (image cache) |
 | `/cache/slotN/tool` | `_work/_tool` (toolchains installed by actions such as setup-go and setup-node) |
-| `/cache/slotN/go-mod` | `GOMODCACHE` |
 | `/cache/slotN/go-build` | `GOCACHE` |
-| `/cache/slotN/pnpm-store` | `pnpm_config_store_dir` (pnpm 12+ no longer reads `npm_config_*`) |
+| `/cache/shared/go-mod` | `GOMODCACHE` (shared across slots) |
+| `/cache/shared/pnpm-store` | `pnpm_config_store_dir` (shared across slots; pnpm 12+ no longer reads `npm_config_*`) |
 
 - The entrypoint exports these variables and job steps inherit them, so workflows can turn off `cache` in
   `actions/setup-go` and `actions/setup-node` and skip the GitHub Actions cache.
@@ -88,7 +88,7 @@ Caches live in the named volume `ghr-<owner>-<repo>_runner-cache`, mounted at `/
   slot could report cached passes and skip tests that depend on outside state, such as a database.
   A `GOFLAGS` set in the workflow overrides this default.
 - The workspace (the rest of `_work`) lives on the container's filesystem and is wiped on `down`.
-- Cache size depends on the project, with one copy per slot. To wipe everything:
+- Cache size depends on the project, with `docker`, `tool`, and `go-build` kept per slot and `go-mod`/`pnpm-store` shared. To wipe everything:
 
   ```sh
   docker volume rm ghr-your-user-your-repo_runner-cache

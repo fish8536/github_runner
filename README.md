@@ -72,15 +72,15 @@
 ### Cache
 
 Cache 放在 named volume `ghr-<owner>-<repo>_runner-cache`（掛在 `/cache`）。每個 runner 啟動時用 flock
-佔用一個 slot（`slot1`、`slot2`…），同一個 slot 同一時間只有一個 runner 使用，所以沒有並行寫入問題：
+佔用一個 slot（`slot1`、`slot2`…），不能安全共用的目錄維持 per-slot，可安全並行讀寫的 cache 則共用：
 
 | 路徑 | 用途 |
 |---|---|
 | `/cache/slotN/docker` | `dockerd` data-root（image cache） |
 | `/cache/slotN/tool` | `_work/_tool`（setup-go、setup-node 等 action 安裝的 toolchain） |
-| `/cache/slotN/go-mod` | `GOMODCACHE` |
 | `/cache/slotN/go-build` | `GOCACHE` |
-| `/cache/slotN/pnpm-store` | `pnpm_config_store_dir`（pnpm 12 起不再讀 `npm_config_*`） |
+| `/cache/shared/go-mod` | `GOMODCACHE`（所有 slot 共用） |
+| `/cache/shared/pnpm-store` | `pnpm_config_store_dir`（所有 slot 共用；pnpm 12 起不再讀 `npm_config_*`） |
 
 - 上述環境變數由 entrypoint export，job step 會繼承。workflow 可以關掉 `actions/setup-go` 與
   `actions/setup-node` 的 `cache`，不經過 GitHub Actions cache。
@@ -88,7 +88,7 @@ Cache 放在 named volume `ghr-<owner>-<repo>_runner-cache`（掛在 `/cache`）
   避免同一個 slot 重跑時直接回報 cached 結果、跳過依賴外部狀態（例如資料庫）的測試。
   workflow 自己設定 `GOFLAGS` 會覆蓋這個預設值。
 - Workspace（`_work` 的其餘部分）在容器的檔案系統裡，`down` 時清除。
-- Cache 大小取決於專案，每個 slot 各一份。要整個清掉：
+- Cache 大小取決於專案，`docker`、`tool`、`go-build` 為每個 slot 各一份，`go-mod` 與 `pnpm-store` 共用一份。要整個清掉：
 
   ```sh
   docker volume rm ghr-your-user-your-repo_runner-cache

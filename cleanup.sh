@@ -9,3 +9,4 @@
 docker container prune -f >/dev/null || true
 docker network prune -f >/dev/null || true
 docker volume prune -af >/dev/null || true
+docker builder prune -f --keep-storage 2GB >/dev/null || true
